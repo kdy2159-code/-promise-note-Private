@@ -1,0 +1,6 @@
+{
+  "name": "promise-note",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" }
+}

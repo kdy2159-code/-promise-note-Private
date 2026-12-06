@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>원장님 약속 수첩</title>
+<meta name="theme-color" content="#00a86b">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="약속수첩">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a pocket tool for an MR between clinic visits — quick, calm, thumb-first.
+   IDEA: a pharmacy-label pocket diary: white card, emerald block for 약속, pink block for 계획.
+   PICTURE: the month grid itself, with emerald/pink marks on days.
+   COLOUR and TYPE: white + emerald #00a86b + pink #ffd6e0 + black; night #04140d. Noto Sans KR.
+   LAYOUT: one column max 560px, month on top, the chosen day below, bottom tab bar, bottom-sheet wizard. */
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f5,#04140d);--card:light-dark(#fff,#0b2219);--ink:light-dark(#111,#e9f3ee);--mute:light-dark(#66716c,#8fa69b);--line:light-dark(#e2e7e4,#1b3a2d);--em:#00a86b;--emd:light-dark(#00804f,#3fd49a);--pk:light-dark(#ffd6e0,#5a2a37);--pkd:light-dark(#b23a5a,#ffb3c6)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;min-height:44px;border-radius:12px}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--em);outline-offset:2px}
+.wrap{max-width:560px;margin:0 auto;padding:0 14px 96px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;align-items:center;gap:8px;padding:16px 0 10px}
+header h1{font-size:22px;font-weight:900;margin:0;flex:1;letter-spacing:-.02em}
+.sync{font-size:13px;color:var(--mute)}
+</style>
+<div class="wrap">
+<style>
+#who{font-size:14px;font-weight:700;color:var(--emd);padding:0 6px;min-height:36px}
+#outBox{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;margin-bottom:10px;display:flex;align-items:center;gap:10px;font-size:14px}
+#outBox[hidden]{display:none}
+.login{position:fixed;inset:0;z-index:20;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:20px}
+.login[hidden]{display:none}
+.lcard{width:100%;max-width:400px;background:var(--card);border:1px solid var(--line);border-radius:22px;overflow:hidden}
+.lband{background:var(--em);color:#fff;padding:22px 20px 18px}
+.lband h2{margin:0;font-size:24px;font-weight:900}.lband p{margin:4px 0 0;font-size:14px;opacity:.9}
+.lband+.pink{height:10px;background:var(--pk)}
+.lcard form{padding:18px 20px 20px;display:grid;gap:10px}
+.lcard label{font-size:13px;font-weight:700;color:var(--mute)}
+.lcard input{height:50px;border:1px solid var(--line);border-radius:12px;padding:0 14px;background:var(--bg);font-size:16px;width:100%}
+#lgo{background:var(--em);color:#fff;font-weight:900;height:52px;margin-top:6px}
+#lmsg{font-size:14px;color:#d0466a;min-height:1em;margin:0}
+.lnote{font-size:12.5px;color:var(--mute);margin:0;line-height:1.5}
+#toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:var(--ink);color:var(--card);padding:10px 16px;border-radius:12px;font-size:14px;z-index:30;max-width:92vw}
+#toast[hidden]{display:none}
+</style>
+<header><h1>원장님 약속 수첩</h1><span class="sync" id="sync"></span><button id="who" aria-label="연결 정보"></button></header>
+<div id="outBox" hidden><span style="flex:1">영업관리시스템 연결을 해제할까요? 기록은 서버에 남아 있어요.</span><button class="btn2" id="outBtn">해제</button></div>
+
+<style>
+.view{display:none}.view.on{display:block}
+.cal{background:var(--card);border-radius:20px;padding:12px;border:1px solid var(--line)}
+.mnav{display:flex;align-items:center;justify-content:space-between}
+.mnav b{font-size:20px;font-weight:900}
+.mnav button{width:44px;font-size:22px}
+.dow,.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center}
+.dow{font-size:13px;color:var(--mute);padding:6px 0}
+.dow span:first-child{color:#d0466a}.dow span:last-child{color:#3a73c9}
+.d{aspect-ratio:1/1.05;min-height:44px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding-top:6px;border-radius:12px;font-size:15px;font-weight:500}
+.d.o{color:var(--mute);opacity:.45}
+.d.t .n{background:var(--ink);color:var(--card);border-radius:50%;width:28px;height:28px;display:grid;place-items:center}
+.d.s{background:var(--em);color:#fff}.d.s.t .n{background:#fff;color:var(--em)}
+.dots{display:flex;gap:3px;margin-top:4px;height:7px}
+.dots i{width:7px;height:7px;border-radius:50%}
+.dots .a{background:var(--emd)}.dots .p{background:var(--pkd)}
+.d.s .dots .a,.d.s .dots .p{background:#fff}
+</style>
+<section class="view on" id="v-cal">
+ <div class="cal">
+  <div class="mnav"><button id="prev" aria-label="이전 달">‹</button><b id="mtitle"></b><button id="next" aria-label="다음 달">›</button></div>
+  <div class="dow"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div>
+  <div class="grid" id="grid"></div>
+ </div>
+ <style>
+ .dayhead{display:flex;align-items:center;justify-content:space-between;margin:18px 2px 8px}
+ .dayhead h2{font-size:18px;margin:0;font-weight:900}
+ .add{background:var(--em);color:#fff;font-weight:700;padding:0 18px}
+ .ev{display:flex;gap:12px;align-items:stretch;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin-bottom:8px;width:100%;text-align:left}
+ .tag{flex:none;width:56px;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:13px;font-weight:700}
+ .tag.a{background:var(--em);color:#fff}.tag.p{background:var(--pk);color:var(--pkd)}
+ .tag big{font-size:15px;white-space:nowrap}
+ .ev .bd{flex:1}.ev .cl{font-weight:700}.ev .sub{font-size:14px;color:var(--mute)}
+ .empty{color:var(--mute);text-align:center;padding:28px 0;font-size:15px}
+ </style>
+ <div class="dayhead"><h2 id="dtitle"></h2><button class="add" id="addBtn">+ 기록</button></div>
+ <div id="dlist"></div>
+</section>
+
+<section class="view" id="v-up">
+ <div class="dayhead"><h2>앞으로 2주</h2></div>
+ <div id="ulist"></div>
+</section>
+
+<style>
+.field{display:flex;gap:8px;margin:10px 0}
+.field input{flex:1;height:48px;border:1px solid var(--line);border-radius:12px;padding:0 14px;background:var(--card);font-size:16px}
+.btn2{border:1px solid var(--line);background:var(--card);padding:0 14px;font-weight:700}
+.clist{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.crow{display:flex;align-items:center;justify-content:space-between;padding:4px 6px 4px 14px;border-bottom:1px solid var(--line)}
+.crow:last-child{border-bottom:0}
+.crow button{color:var(--mute);width:44px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:14px}
+.panel h3{margin:0 0 4px;font-size:16px}.panel p{margin:0 0 8px;font-size:14px;color:var(--mute)}
+textarea{width:100%;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--bg);font-size:16px;resize:vertical}
+.seed{background:var(--em);color:#fff;width:100%;font-weight:700;margin-top:10px}
+</style>
+<section class="view" id="v-cl">
+ <div class="dayhead"><h2>내 거래처 <span id="ccount" class="sync"></span></h2></div>
+ <button class="seed" id="dcmBtn">DCM 내거래처 다시 불러오기</button>
+ <div class="field"><input id="cnew" placeholder="거래처 직접 추가 (예: 원주연세내과)" maxlength="40"><button class="btn2" id="caddBtn">추가</button></div>
+ <div class="field"><input id="csearch" placeholder="거래처 검색" type="search"></div>
+ <div class="clist" id="clist"></div>
+ <div class="panel">
+  <h3>DCM 목록 붙여넣기</h3>
+  <p>DCM 영업관리 → 고객조회 → 내거래처 표를 드래그해 복사한 뒤 붙여넣으세요. 같은 이름은 하나로 합칩니다.</p>
+  <textarea id="paste" rows="5" placeholder="여기에 붙여넣기"></textarea>
+  <button class="seed" id="pasteBtn">거래처 목록에 합치기</button>
+  <p id="pasteMsg" style="margin-top:8px"></p>
+ </div>
+ <div class="panel">
+  <h3>폰 달력으로 한꺼번에 보내기</h3>
+  <p>저장된 모든 일정을 달력 파일(.ics) 하나로 받습니다. 폰에서 열면 기본 달력에 들어갑니다.</p>
+  <button class="btn2" id="allIcs" style="width:100%">전체 일정 달력 파일 받기</button>
+ </div>
+</section>
+</div>
+
+<style>
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom)}
+nav div{display:flex;max-width:560px;width:100%}
+nav button{flex:1;height:60px;border-radius:0;font-size:14px;font-weight:700;color:var(--mute)}
+nav button.on{color:var(--emd);box-shadow:inset 0 3px 0 var(--em)}
+</style>
+<nav><div><button class="on" data-v="cal">달력</button><button data-v="up">다가오는 일정</button><button data-v="cl">거래처</button></div></nav>
+
+<style>
+.scrim{position:fixed;inset:0;background:rgb(0 0 0/.4);display:none;z-index:9}
+.scrim.on{display:block}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--card);border-radius:22px 22px 0 0;max-height:88vh;overflow:auto;transform:translateY(105%);transition:transform .22s ease;padding:8px 16px calc(20px + env(safe-area-inset-bottom))}
+.sheet.on{transform:none}
+.sin{max-width:560px;margin:0 auto}
+.grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:4px auto 10px}
+.shd{display:flex;align-items:center;gap:6px}
+.shd h3{flex:1;margin:0;font-size:19px;font-weight:900}
+.shd button{width:44px;font-size:20px;color:var(--mute)}
+.crumb{font-size:14px;color:var(--mute);margin:2px 0 12px}
+.crumb b{color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1.5px solid var(--line);padding:0 16px;font-weight:700;font-size:16px;background:var(--bg)}
+.chip:hover{border-color:var(--em)}
+.big{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.big button{height:96px;font-size:22px;font-weight:900;border-radius:18px}
+.big .a{background:var(--em);color:#fff}.big .p{background:var(--pk);color:var(--pkd)}
+.big small{display:block;font-size:13px;font-weight:500;opacity:.85}
+.pick{max-height:42vh;overflow:auto;display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.pick button{text-align:left;padding:0 14px;background:var(--bg);border:1px solid var(--line)}
+.row{display:flex;gap:8px;margin-top:14px}
+.row button{flex:1;font-weight:700}
+.go{background:var(--em);color:#fff}
+.ghost{border:1px solid var(--line)}
+.danger{color:#d0466a;border:1px solid var(--line)}
+.time{height:52px;width:100%;font-size:20px;border:1px solid var(--line);border-radius:12px;padding:0 14px;background:var(--bg);margin-bottom:10px}
+.lbl{font-size:13px;color:var(--mute);margin:14px 0 6px;font-weight:700}
+.calbtns{display:grid;gap:8px;margin-top:12px}
+.calbtns a,.calbtns button{display:flex;align-items:center;justify-content:center;min-height:52px;border-radius:14px;font-weight:700;text-decoration:none;color:inherit;border:1px solid var(--line);background:var(--bg)}
+.calbtns .g{background:var(--ink);color:var(--card);border:0}
+.note{font-size:13px;color:var(--mute);margin-top:8px}
+.done{display:flex;gap:12px;align-items:center;background:var(--bg);border-radius:14px;padding:12px;margin-bottom:4px}
+</style>
+<div class="login" id="login" hidden>
+ <div class="lcard">
+  <div class="lband"><h2>원장님 약속 수첩</h2><p>영업관리시스템으로 연결하면 내거래처를 자동으로 불러와요</p></div><div class="pink"></div>
+  <form id="lform" autocomplete="on">
+   <label for="lid">영업관리시스템 ID</label><input id="lid" name="username" autocomplete="username" inputmode="email">
+   <label for="lpw">비밀번호</label><input id="lpw" name="password" type="password" autocomplete="current-password">
+   <p id="lmsg"></p>
+   <button id="lgo" type="submit">연결</button>
+   <button id="lclose" type="button" class="ghost" hidden>닫기</button>
+   <p class="lnote">ID·비밀번호는 연결할 때 한 번만 쓰고 저장하지 않아요. 연결하면 다른 곳에 켜 둔 영업관리시스템 화면은 로그아웃될 수 있어요.</p>
+  </form>
+ </div>
+</div>
+<div id="toast" hidden role="status"></div>
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true"><div class="sin" id="sin"></div></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const parse=s=>{const[a,b,c]=s.split('-').map(Number);return new Date(a,b-1,c)};
+const WD='일월화수목금토';
+const KIND={a:{name:'약속',opts:['도시락','식사','제품설명회']},p:{name:'계획',opts:['신규방문','방문','디테일','자료전달']}};
+const REP={none:'반복 안 함',w:'매주',w2:'격주',m:'매월'};
+const norm=s=>String(s).replace(/\s+/g,' ').trim();
+
+let S={clients:[],events:[]};
+let TOK=null,ME=null,saveTimer=null,dirty=false;
+let view=new Date();view.setDate(1);
+let sel=ymd(new Date());
+const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
+async function api(path,data){
+ const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+ const j=await r.json().catch(()=>({error:'서버 응답을 읽지 못했어요'}));
+ if(r.status===401){logout('연결이 만료됐어요. 다시 연결해 주세요.');throw new Error(j.error)}
+ if(!r.ok)throw new Error(j.error||('오류 '+r.status));return j;
+}
+function local(){try{const o=JSON.parse(ls.get('pn-state')||'null');if(o){S.clients=o.clients||[];S.events=o.events||[]}}catch(e){}}
+function persist(){
+ ls.set('pn-state',JSON.stringify(S));dirty=true;
+ if(!TOK)return;$('#sync').textContent='저장 중…';
+ clearTimeout(saveTimer);saveTimer=setTimeout(flush,600);
+}
+async function flush(){
+ if(!TOK||!dirty)return;dirty=false;
+ try{await api('/api/data',{action:'set',token:TOK,clients:S.clients,events:S.events});$('#sync').textContent='저장됨'}
+ catch(e){dirty=true;$('#sync').textContent='이 폰에만 저장됨 · 연결되면 올려요'}
+}
+addEventListener('online',flush);addEventListener('pagehide',()=>{if(dirty&&TOK)navigator.sendBeacon?.('/api/data',new Blob([JSON.stringify({action:'set',token:TOK,clients:S.clients,events:S.events})],{type:'application/json'}))});
+
+function occurs(ev,ds){
+ if(ds<ev.date)return false;
+ if(ev.rep==='none'||!ev.rep)return ds===ev.date;
+ const a=parse(ev.date),b=parse(ds);
+ if(ev.rep==='m')return a.getDate()===b.getDate();
+ const diff=Math.round((b-a)/864e5);
+ return ev.rep==='w'?diff%7===0:diff%14===0;
+}
+const onDay=ds=>S.events.filter(e=>occurs(e,ds)).sort((x,y)=>(x.time||'99').localeCompare(y.time||'99'));
+
+function renderCal(){
+ $('#mtitle').textContent=view.getFullYear()+'년 '+(view.getMonth()+1)+'월';
+ const start=new Date(view);start.setDate(1-view.getDay());
+ const today=ymd(new Date());let h='';
+ for(let i=0;i<42;i++){
+  const d=new Date(start);d.setDate(start.getDate()+i);const ds=ymd(d);
+  const evs=onDay(ds);const a=evs.some(e=>e.kind==='a'),p=evs.some(e=>e.kind==='p');
+  const cls=['d',d.getMonth()!==view.getMonth()?'o':'',ds===today?'t':'',ds===sel?'s':''].join(' ');
+  h+=`<button class="${cls}" data-d="${ds}" aria-label="${d.getMonth()+1}월 ${d.getDate()}일 일정 ${evs.length}개"><span class="n">${d.getDate()}</span><span class="dots">${a?'<i class="a"></i>':''}${p?'<i class="p"></i>':''}</span></button>`;
+  if(i===34&&new Date(d.getFullYear(),d.getMonth(),d.getDate()+1).getMonth()!==view.getMonth())break;
+ }
+ $('#grid').innerHTML=h;
+ const sd=parse(sel);
+ $('#dtitle').textContent=(sd.getMonth()+1)+'월 '+sd.getDate()+'일 ('+WD[sd.getDay()]+')';
+ $('#dlist').innerHTML=list(onDay(sel))||'<div class="empty">이 날 기록이 없어요.<br>‘+ 기록’을 눌러 약속이나 계획을 남기세요.</div>';
+}
+function card(e,ds){
+ const t=e.kind==='a'?`<big>${esc(e.time)}</big>`:'';
+ const sub=[e.what,e.rep&&e.rep!=='none'?REP[e.rep]:'',ds?ds.slice(5).replace('-','/'):''].filter(Boolean).join(' · ');
+ return `<button class="ev" data-id="${esc(e.id)}"><span class="tag ${e.kind}">${KIND[e.kind].name}${t}</span><span class="bd"><div class="cl">${esc(e.client)}</div><div class="sub">${esc(sub)}</div>${e.memo?`<div class="sub">${esc(e.memo)}</div>`:''}</span></button>`;
+}
+const list=evs=>evs.map(e=>card(e)).join('');
+function renderUp(){
+ let h='';const d=new Date();
+ for(let i=0;i<14;i++){const ds=ymd(d);const evs=onDay(ds);
+  if(evs.length){h+=`<div class="lbl">${d.getMonth()+1}월 ${d.getDate()}일 (${WD[d.getDay()]})${i===0?' · 오늘':''}</div>`+list(evs)}
+  d.setDate(d.getDate()+1)}
+ $('#ulist').innerHTML=h||'<div class="empty">앞으로 2주 동안 잡힌 일정이 없어요.</div>';
+}
+function renderCl(){
+ const q=norm($('#csearch').value);
+ const ls=S.clients.filter(c=>!q||c.includes(q));
+ $('#ccount').textContent=S.clients.length+'곳';
+ $('#clist').innerHTML=ls.map(c=>`<div class="crow"><span>${esc(c)}</span><button data-del="${esc(c)}" aria-label="${esc(c)} 삭제">✕</button></div>`).join('')||'<div class="empty">거래처가 없어요. 위에서 추가하거나 DCM 목록을 붙여넣으세요.</div>';
+}
+const renderAll=()=>{renderCal();renderUp();renderCl()};
+
+/* ---------- 기록 위저드 ---------- */
+let W={};
+function openSheet(html){$('#sin').innerHTML='<div class="grab"></div>'+html;$('#sheet').classList.add('on');$('#scrim').classList.add('on')}
+function closeSheet(){$('#sheet').classList.remove('on');$('#scrim').classList.remove('on')}
+$('#scrim').onclick=closeSheet;
+function head(t,back){return `<div class="shd">${back?'<button data-act="back" aria-label="뒤로">‹</button>':''}<h3>${t}</h3><button data-act="close" aria-label="닫기">✕</button></div>`}
+function crumb(){const sd=parse(W.date);const p=[`<b>${sd.getMonth()+1}/${sd.getDate()}(${WD[sd.getDay()]})</b>`];
+ if(W.client)p.push(esc(W.client));if(W.kind)p.push(KIND[W.kind].name);if(W.time)p.push(W.time);if(W.what)p.push(esc(W.what));if(W.rep)p.push(REP[W.rep]);
+ return `<div class="crumb">${p.join(' · ')}</div>`}
+const steps=['client','kind','time','what','rep','memo'];
+function step(n){
+ W.step=n;const back=n!=='client';
+ if(n==='client'){openSheet(head('어느 거래처예요?')+crumb()+`<div class="field"><input id="wq" placeholder="거래처 검색 또는 새 이름" autocomplete="off"></div><div class="pick" id="wpick"></div>`);
+  const draw=()=>{const q=norm($('#wq').value);const ls=S.clients.filter(c=>!q||c.includes(q)).slice(0,60);
+   let h=ls.map(c=>`<button data-client="${esc(c)}">${esc(c)}</button>`).join('');
+   if(q&&!S.clients.includes(q))h=`<button data-client="${esc(q)}" data-new="1" style="border-color:var(--em)">+ ‘${esc(q)}’ 새 거래처로 추가</button>`+h;
+   $('#wpick').innerHTML=h||'<div class="empty">거래처 탭에서 목록을 먼저 넣어 주세요.<br>또는 위에 이름을 입력하세요.</div>'};
+  $('#wq').oninput=draw;draw();
+ }
+ if(n==='kind')openSheet(head('약속인가요, 계획인가요?',back)+crumb()+`<div class="big"><button class="a" data-kind="a">약속<small>원장님과 정한 일</small></button><button class="p" data-kind="p">계획<small>내가 할 일</small></button></div>`);
+ if(n==='time')openSheet(head('몇 시예요?',back)+crumb()+`<input class="time" type="time" id="wt" value="${W.time||'12:00'}"><div class="chips">${['08:30','12:00','12:30','13:00','17:30','18:00','18:30','19:00'].map(t=>`<button class="chip" data-time="${t}">${t}</button>`).join('')}</div><div class="row"><button class="go" data-act="timeok">다음</button></div>`);
+ if(n==='what')openSheet(head(W.kind==='a'?'어떤 약속이에요?':'무슨 계획이에요?',back)+crumb()+`<div class="chips">${KIND[W.kind].opts.map(o=>`<button class="chip" data-what="${o}" style="height:56px;font-size:18px">${o}</button>`).join('')}</div>`);
+ if(n==='rep')openSheet(head('반복하나요?',back)+crumb()+`<div class="chips">${Object.entries(REP).map(([k,v])=>`<button class="chip" data-rep="${k}" style="height:56px;font-size:17px">${v}</button>`).join('')}</div>`);
+ if(n==='memo'){openSheet(head('메모 (선택)',back)+crumb()+`<textarea id="wm" rows="4" maxlength="500" placeholder="예: 신제품 샘플 2박스 챙기기, 원장님 골프 이야기">${esc(W.memo||'')}</textarea><div class="row"><button class="ghost" data-act="skip">메모 없이 저장</button><button class="go" data-act="save">저장</button></div>`);setTimeout(()=>$('#wm')?.focus(),250)}
+}
+function prevStep(){let i=steps.indexOf(W.step)-1;if(steps[i]==='time'&&W.kind!=='a')i--;
+ if(W.step==='rep'||W.step==='memo'){}step(steps[Math.max(0,i)])}
+function save(){
+ const ev={id:W.id||('e'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)),date:W.date,client:W.client,kind:W.kind,time:W.kind==='a'?W.time:'',what:W.what,rep:W.rep||'none',memo:norm(W.memo||'')};
+ S.events=S.events.filter(e=>e.id!==ev.id).concat(ev);
+ if(!S.clients.includes(ev.client)){S.clients.push(ev.client);S.clients.sort((a,b)=>a.localeCompare(b,'ko'));persist()}else persist('e');
+ sel=ev.date;renderAll();showEvent(ev,true);
+}
+
+/* ---------- 폰 달력 ---------- */
+const RR={w:'RRULE:FREQ=WEEKLY',w2:'RRULE:FREQ=WEEKLY;INTERVAL=2',m:'RRULE:FREQ=MONTHLY'};
+const titleOf=e=>`[${KIND[e.kind].name}] ${e.client} · ${e.what}`;
+function span(e){const d=e.date.replace(/-/g,'');
+ if(e.kind!=='a'){const n=parse(e.date);n.setDate(n.getDate()+1);return{allday:true,s:d,e:ymd(n).replace(/-/g,'')}}
+ const[h,m]=e.time.split(':').map(Number);const st=new Date(parse(e.date));st.setHours(h,m);const en=new Date(st.getTime()+36e5);
+ const f=x=>ymd(x).replace(/-/g,'')+'T'+pad(x.getHours())+pad(x.getMinutes())+'00';return{allday:false,s:f(st),e:f(en)}}
+function gcal(e){const sp=span(e);const p=new URLSearchParams({action:'TEMPLATE',text:titleOf(e),dates:sp.s+'/'+sp.e,details:e.memo||'',ctz:'Asia/Seoul'});
+ if(RR[e.rep])p.set('recur',RR[e.rep]);return 'https://calendar.google.com/calendar/render?'+p.toString()}
+const icsEsc=s=>String(s).replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\n/g,'\\n');
+function vevent(e){const sp=span(e);const now=new Date();
+ const st=x=>now.getUTCFullYear()+pad(now.getUTCMonth()+1)+pad(now.getUTCDate())+'T'+pad(now.getUTCHours())+pad(now.getUTCMinutes())+'00Z';
+ const L=['BEGIN:VEVENT','UID:'+e.id+'@promise-note','DTSTAMP:'+st(),
+  sp.allday?'DTSTART;VALUE=DATE:'+sp.s:'DTSTART;TZID=Asia/Seoul:'+sp.s,
+  sp.allday?'DTEND;VALUE=DATE:'+sp.e:'DTEND;TZID=Asia/Seoul:'+sp.e,
+  'SUMMARY:'+icsEsc(titleOf(e))];
+ if(e.memo)L.push('DESCRIPTION:'+icsEsc(e.memo));
+ if(RR[e.rep])L.push(RR[e.rep]);
+ if(!sp.allday)L.push('BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+icsEsc(titleOf(e)),'TRIGGER:-PT1H','END:VALARM');
+ L.push('END:VEVENT');return L.join('\r\n')}
+const TZ='BEGIN:VTIMEZONE\r\nTZID:Asia/Seoul\r\nBEGIN:STANDARD\r\nDTSTART:19700101T000000\r\nTZOFFSETFROM:+0900\r\nTZOFFSETTO:+0900\r\nTZNAME:KST\r\nEND:STANDARD\r\nEND:VTIMEZONE';
+const ics=evs=>['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//promise-note//KO','CALSCALE:GREGORIAN',TZ,...evs.map(vevent),'END:VCALENDAR'].join('\r\n');
+function saveIcs(evs,name,msgEl){
+ const url=URL.createObjectURL(new Blob([ics(evs)],{type:'text/calendar;charset=utf-8'}));
+ const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),30000);
+ if(msgEl)msgEl.textContent='달력 파일을 받았어요. 열면 폰 달력에 추가됩니다.';
+}
+function showEvent(e,justSaved){
+ W={...e,step:'view'};
+ const sd=parse(e.date);
+ openSheet(head(justSaved?'저장했어요':'기록 보기')+`<div class="done"><span class="tag ${e.kind}" style="height:56px">${KIND[e.kind].name}${e.time?`<big>${e.time}</big>`:''}</span><div><div style="font-weight:700">${esc(e.client)} · ${esc(e.what)}</div><div class="sub" style="color:var(--mute);font-size:14px">${sd.getMonth()+1}월 ${sd.getDate()}일(${WD[sd.getDay()]}) · ${REP[e.rep]||REP.none}</div>${e.memo?`<div style="font-size:14px;margin-top:4px">${esc(e.memo)}</div>`:''}</div></div>
+ <div class="lbl">폰 달력에 넣기</div>
+ <div class="calbtns"><a class="g" href="${esc(gcal(e))}" target="_blank" rel="noopener">구글 캘린더에 추가 (갤럭시·안드로이드)</a><button data-act="ics">아이폰·기본 달력 파일 받기 (.ics)</button></div>
+ <div class="note" id="icsMsg">${e.kind==='a'?'약속은 1시간 전 알림이 같이 들어갑니다. ':''}${e.rep&&e.rep!=='none'?REP[e.rep]+' 반복도 달력에 그대로 적용돼요.':''}</div>
+ <div class="row"><button class="danger" data-act="del">삭제</button><button class="ghost" data-act="edit">수정</button><button class="go" data-act="close">닫기</button></div>`);
+}
+
+$('#sheet').addEventListener('click',ev=>{
+ const b=ev.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.act==='close')return closeSheet();
+ if(d.act==='back')return prevStep();
+ if(d.client!==undefined){W.client=d.client;return step('kind')}
+ if(d.kind){W.kind=d.kind;if(d.kind!=='a')W.time='';return step(d.kind==='a'?'time':'what')}
+ if(d.time){W.time=d.time;return step('what')}
+ if(d.act==='timeok'){W.time=$('#wt').value||'12:00';return step('what')}
+ if(d.what){W.what=d.what;return step('rep')}
+ if(d.rep){W.rep=d.rep;return step('memo')}
+ if(d.act==='skip'){W.memo='';return save()}
+ if(d.act==='save'){W.memo=$('#wm').value;return save()}
+ if(d.act==='ics'){const e=S.events.find(x=>x.id===W.id);if(e)saveIcs([e],`${e.date} ${e.client}.ics`.replace(/[^\p{L}\p{N} ._-]/gu,''),$('#icsMsg'));return}
+ if(d.act==='edit'){return step('client')}
+ if(d.act==='del'){if(b.dataset.sure){S.events=S.events.filter(x=>x.id!==W.id);persist('e');renderAll();closeSheet()}else{b.dataset.sure=1;b.textContent='정말 삭제'}return}
+});
+
+/* ---------- 화면 이벤트 ---------- */
+$('#grid').onclick=e=>{const b=e.target.closest('[data-d]');if(!b)return;sel=b.dataset.d;const d=parse(sel);if(d.getMonth()!==view.getMonth()){view=new Date(d.getFullYear(),d.getMonth(),1)}renderCal()};
+$('#prev').onclick=()=>{view.setMonth(view.getMonth()-1);renderCal()};
+$('#next').onclick=()=>{view.setMonth(view.getMonth()+1);renderCal()};
+$('#addBtn').onclick=()=>{W={date:sel};step('client')};
+const openEv=e=>{const b=e.target.closest('.ev');if(!b)return;const x=S.events.find(v=>v.id===b.dataset.id);if(x)showEvent(x)};
+$('#dlist').onclick=openEv;$('#ulist').onclick=openEv;
+document.querySelector('nav').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+ document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
+ document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+b.dataset.v));renderAll();scrollTo(0,0)};
+$('#csearch').oninput=renderCl;
+function addClients(names){let n=0;const set=new Set(S.clients);for(const raw of names){const c=norm(raw);if(c&&!set.has(c)){set.add(c);n++}}
+ S.clients=[...set].sort((a,b)=>a.localeCompare(b,'ko'));persist('c');renderAll();return n}
+$('#caddBtn').onclick=()=>{const v=norm($('#cnew').value);if(!v)return;addClients([v]);$('#cnew').value=''};
+$('#cnew').onkeydown=e=>{if(e.key==='Enter')$('#caddBtn').click()};
+$('#clist').onclick=e=>{const b=e.target.closest('[data-del]');if(!b)return;
+ if(b.dataset.sure){S.clients=S.clients.filter(c=>c!==b.dataset.del);persist('c');renderCl()}else{b.dataset.sure=1;b.textContent='삭제?';b.style.color='#d0466a';b.style.width='auto'}};
+function parsePaste(txt){
+ const rows=txt.split(/\r?\n/).map(r=>r.split('\t').map(norm)).filter(r=>r.some(Boolean));if(!rows.length)return[];
+ let col=-1;const hi=rows.findIndex(r=>r.some(c=>/거래처명|고객명|기관명|병원명/.test(c)));
+ if(hi>=0)col=rows[hi].findIndex(c=>/거래처명|고객명|기관명|병원명/.test(c));
+ const body=hi>=0?rows.slice(hi+1):rows;
+ return body.map(r=>{if(col>=0&&r[col])return r[col];
+  return r.find(c=>/[가-힣]/.test(c)&&/(의원|병원|내과|외과|과|약국|센터|클리닉|한의원|치과|보건)/.test(c))||(r.length===1?r[0]:'')}).filter(Boolean);
+}
+$('#pasteBtn').onclick=()=>{const names=parsePaste($('#paste').value);
+ if(!names.length){$('#pasteMsg').textContent='거래처 이름을 찾지 못했어요. 표의 거래처명 칸이 포함되게 복사해 주세요.';return}
+ const uniq=new Set(names.map(norm)).size;const n=addClients(names);
+ $('#pasteMsg').textContent=`${names.length}줄 읽음 → 중복 합쳐 ${uniq}곳 → 새로 ${n}곳 추가했어요.`;$('#paste').value=''};
+$('#allIcs').onclick=e=>{if(!S.events.length){e.target.textContent='저장된 일정이 없어요';return}saveIcs(S.events,'원장님 약속 수첩 전체.ics',null)};
+
+/* ---------- 시작 ---------- */
+/* 영업관리시스템 연결: ID·비밀번호는 서버가 로그인 한 번에만 쓰고 저장하지 않는다 */
+function showLogin(msg,refresh){
+ $('#login').hidden=false;$('#lmsg').textContent=msg||'';$('#login').dataset.refresh=refresh?'1':'';
+ $('#lclose').hidden=!TOK;setTimeout(()=>$('#lid').focus(),100);
+}
+function logout(msg){TOK=null;ME=null;ls.set('pn-tok',null);ls.set('pn-me',null);$('#who').textContent='';showLogin(msg)}
+$('#lclose').onclick=()=>{$('#login').hidden=true};
+$('#lform').onsubmit=async ev=>{
+ ev.preventDefault();const id=$('#lid').value.trim(),pw=$('#lpw').value;
+ if(!id||!pw){$('#lmsg').textContent='ID와 비밀번호를 입력해 주세요.';return}
+ const b=$('#lgo');b.disabled=true;b.textContent='연결하고 거래처 불러오는 중…';$('#lmsg').textContent='';
+ try{
+  const j=await api('/api/dcm',{action:'login',id,pw});
+  $('#lpw').value='';
+  const first=!TOK||(ME&&ME.emp!==j.me.emp);
+  TOK=j.token;ME=j.me;ls.set('pn-tok',TOK);ls.set('pn-me',JSON.stringify(ME));
+  if(first){const d=await api('/api/data',{action:'get',token:TOK});
+   const loc={clients:S.clients,events:S.events};S.clients=d.clients||[];S.events=d.events||[];
+   if(!S.events.length&&loc.events.length){S.events=loc.events;persist()}}
+  const before=S.clients.length;const n=addClients(j.clients||[]);
+  $('#login').hidden=true;showWho();
+  toast(`DCM 내거래처 ${j.clients.length}곳 확인 · 새로 ${n}곳 추가 (총 ${S.clients.length}곳)`);
+ }catch(e){$('#lmsg').textContent=e.message||'연결하지 못했어요.'}
+ finally{b.disabled=false;b.textContent='연결'}
+};
+function showWho(){$('#who').textContent=ME?ME.name+'님':'';}
+$('#who').onclick=()=>{if(TOK)$('#outBox').hidden=!$('#outBox').hidden};
+$('#outBtn').onclick=()=>{$('#outBox').hidden=true;logout('연결을 해제했어요.')};
+$('#dcmBtn').onclick=()=>showLogin('DCM 내거래처를 다시 불러옵니다. 새 거래처만 더해지고 직접 넣은 거래처는 그대로예요.',true);
+let tt;function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,4000)}
+
+local();renderAll();
+TOK=ls.get('pn-tok');try{ME=JSON.parse(ls.get('pn-me')||'null')}catch(e){ME=null}
+if(!TOK){$('#sync').textContent='';showLogin()}
+else{showWho();$('#sync').textContent='불러오는 중…';
+ api('/api/data',{action:'get',token:TOK}).then(d=>{
+  if(!dirty){S.clients=d.clients||[];S.events=d.events||[];ls.set('pn-state',JSON.stringify(S));renderAll()}
+  $('#sync').textContent='동기화됨';if(dirty)flush();
+ }).catch(()=>{$('#sync').textContent='오프라인 · 이 폰에 저장'})}
+}
+</script>
+</body>
+</html>
