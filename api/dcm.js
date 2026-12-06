@@ -36,6 +36,20 @@ async function call(j, path, form, referer = '/loginForm.do') {
 const json = async (res) => { try { return JSON.parse(await res.text()); } catch { return null; } };
 const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
 
+// 로그인 응답에서 사람 이름 찾기: 흔한 키를 먼저 보고, 없으면 '이름처럼 생긴' 한글 값을 가진 *nm/*name 키를 찾는다.
+const HANGUL_NAME = /^[가-힣]{2,5}$/;
+const NOT_PERSON = /(cust|comp|corp|dept|team|org|clnt|client|kunnr|biz|bu|br|office|grp|group|pos|job|rank|duty|role|type|auth|site|area)/i;
+function pickName(vo) {
+  const known = ['username', 'userName', 'usernm', 'userNm', 'USERNAME', 'USER_NM', 'name', 'empnm', 'empNm', 'EMP_NM', 'empname', 'empName', 'korname', 'korNm', 'nm', 'ename', 'sname'];
+  for (const k of known) { const v = norm(vo[k]); if (HANGUL_NAME.test(v)) return v; }
+  for (const [k, raw] of Object.entries(vo)) {
+    const v = norm(raw);
+    if (/(nm|name)$/i.test(k) && !NOT_PERSON.test(k) && HANGUL_NAME.test(v)) return v;
+  }
+  for (const k of known) { const v = norm(vo[k]); if (v && v.length <= 20 && !/@/.test(v)) return v; }
+  return '';
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST만 됩니다' });
   const { action, id, pw } = req.body || {};
@@ -56,7 +70,8 @@ export default async function handler(req, res) {
     if (code !== 'OK') return res.status(502).json({ error: (r && r.msg) || '영업관리시스템에 로그인하지 못했어요.' });
 
     const vo = (r && r.userInfoVO) || {};
-    const name = norm(vo.username || vo.userName || vo.usernm || vo.USERNAME || vo.name || vo.empnm || '');
+    const name = pickName(vo);
+    if (!name) console.log('[dcm] 이름 못 찾음. userInfoVO 키:', Object.keys(vo).join(','), '/ 응답 키:', Object.keys(r || {}).join(','));
 
     const list = await json(await call(j, '/selectSmtNewCustomerListPopup.do', { clientid: COMPANY }, '/smtNewCustomerListPopup.do'));
     call(j, '/logout.do').catch(() => {}); // 세션 정리
