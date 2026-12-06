@@ -424,7 +424,7 @@ $('#lform').onsubmit=async ev=>{
  }catch(e){$('#lmsg').textContent=e.message||'연결하지 못했어요.'}
  finally{b.disabled=false;b.textContent='연결'}
 };
-function showWho(){$('#who').textContent=ME?ME.name+'님':'';}
+function showWho(){$('#who').textContent=ME?(ME.name?ME.name+'님':'연결됨'):'';}
 $('#who').onclick=()=>{if(TOK)$('#outBox').hidden=!$('#outBox').hidden};
 $('#outBtn').onclick=()=>{$('#outBox').hidden=true;logout('연결을 해제했어요.')};
 $('#dcmBtn').onclick=()=>showLogin('DCM 내거래처를 다시 불러옵니다. 새 거래처만 더해지고 직접 넣은 거래처는 그대로예요.',true);
