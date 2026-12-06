@@ -70,8 +70,12 @@ export default async function handler(req, res) {
     if (code !== 'OK') return res.status(502).json({ error: (r && r.msg) || '영업관리시스템에 로그인하지 못했어요.' });
 
     const vo = (r && r.userInfoVO) || {};
-    const name = pickName(vo);
-    if (!name) console.log('[dcm] 이름 못 찾음. userInfoVO 키:', Object.keys(vo).join(','), '/ 응답 키:', Object.keys(r || {}).join(','));
+    let ui = r && r.userInfo;
+    if (typeof ui === 'string') { try { ui = JSON.parse(ui); } catch { ui = { name: ui }; } }
+    if (Array.isArray(ui)) ui = ui[0] || {};
+    ui = ui && typeof ui === 'object' ? ui : {};
+    const name = pickName(ui) || pickName(vo);
+    if (!name) console.log('[dcm] 이름 못 찾음. userInfo 키:', Object.keys(ui).join(','), '/ userInfoVO 키:', Object.keys(vo).join(','));
 
     const list = await json(await call(j, '/selectSmtNewCustomerListPopup.do', { clientid: COMPANY }, '/smtNewCustomerListPopup.do'));
     call(j, '/logout.do').catch(() => {}); // 세션 정리
